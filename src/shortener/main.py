@@ -16,8 +16,8 @@ async def lifespan(app: FastAPI):
         """)
     yield
 
-app = FastAPI(lifespan=lifespan)
+api = FastAPI(lifespan=lifespan)
 
 from shortener.routes import router
-app.include_router(router)
+api.include_router(router)
 

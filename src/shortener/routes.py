@@ -44,4 +44,4 @@ def get_link(code: str):
             raise HTTPException(404, detail="Lien introuvable")
         return RedirectResponse(row[0])
     except Exception as e:
-        return {"status": 503, "message": e}
+        raise e

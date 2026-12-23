@@ -15,7 +15,12 @@ requires = ["uv_build>=0.13.10,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.fastapi] # fastapi dev
-entrypoint = "shortener.main:app"
+entrypoint = "shortener.main:api"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
 
 [project.scripts] # uv run api
 api = "shortener:main"
