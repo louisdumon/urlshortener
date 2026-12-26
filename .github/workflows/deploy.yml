@@ -1,0 +1,75 @@
+name: Build the image, upload it to GHCR, update the infra sha
+env:
+  INFRA_REPO: ${{ github.repository_owner }}/urlshortener-infra
+  IMAGE: ghcr.io/${{ github.repository_owner }}/shortener
+  POSTGRES_PASSWORD: temporary 
+
+on:
+  push:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    permissions:
+      contents: read
+      packages: write
+    runs-on: ubuntu-latest
+    services:
+      db:
+        image: postgres:latest
+        env:
+          POSTGRES_PASSWORD: ${{ env.POSTGRES_PASSWORD }}
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+
+    env:
+      TOKEN_GITHUB: ${{ secrets.GITHUB_TOKEN }}
+      TOKEN_INFRA_RW: ${{ secrets.TOKEN_INFRA_RW }}
+    steps:
+    - name: Repository pull
+      uses: actions/checkout@v4
+      
+    - name: UV setup
+      uses: astral-sh/setup-uv@v10.4.2
+      
+    - name: Validate tests
+      env:
+        DB_USER: postgres
+        DB_HOST: localhost
+        DB_PORT: 5432
+        DB_NAME: postgres
+        DB_PASSWORD_FILE: secrets/postgres_password 
+      run: mkdir -p secrets && echo $POSTGRES_PASSWORD > secrets/postgres_password && uv run pytest
+
+    - name: GHCR Login 
+      if: github.event_name == 'push'
+      run: echo "$TOKEN_GITHUB" | docker login ghcr.io -u $GITHUB_ACTOR --password-stdin
+
+    - name: Docker Image build
+      if: github.event_name == 'push'
+      run: |
+        docker build -t $IMAGE:$GITHUB_SHA .
+        docker push $IMAGE:$GITHUB_SHA
+
+    - name: Clone the infra repo
+      if: github.event_name == 'push'
+      uses: actions/checkout@v4
+      with:
+        repository: ${{ env.INFRA_REPO }}
+        token: ${{ secrets.TOKEN_INFRA_RW }}
+        path: infra
+
+    - name: Upload the SHA in urlshortener-infra
+      run: |
+        cd infra
+        sed -i "s|$IMAGE:.*|$IMAGE:$GITHUB_SHA|" docker-compose.yml
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        git commit -m "build: bump shortener to $GITHUB_SHA"
+        git push
+
