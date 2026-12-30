@@ -48,7 +48,7 @@ def home():
 <body>
   <main>
     <h1>urlshortener</h1>
-    <p>Les shortcuts expirent au bout de 60s volontairement pour éviter les spams sur mon nom de domaine</p>
+    <p>Les shortcuts expirent au bout de 60s volontairement pour pas qu'on spam avec mes shortlinks 🤯</p>
     <form method="post" action="/new">
       <fieldset role="group">
         <input name="url" type="url" placeholder="https://..." required>
