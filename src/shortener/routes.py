@@ -1,7 +1,8 @@
 from pydantic import BaseModel, HttpUrl
-from fastapi import APIRouter, HTTPException
-from fastapi.responses import RedirectResponse
+from fastapi import APIRouter, HTTPException, Form
+from fastapi.responses import RedirectResponse, HTMLResponse
 from psycopg import Error
+from html import escape
 import psycopg
 import secrets
 import os
@@ -12,9 +13,63 @@ class CreateLinkRequest(BaseModel):
 
 router = APIRouter()
 
-@router.get("/health")
-def health():
-    return {"status": "ok"}
+COMPTEUR = """<script>
+const debut = Date.now();
+setInterval(() => {
+  document.querySelectorAll("[data-reste]").forEach(el => {
+    const s = el.dataset.reste - Math.floor((Date.now() - debut) / 1000);
+    if (s <= 0) el.closest("tr").remove();
+    else el.textContent = s + " s";
+  });
+}, 1000);
+</script>"""
+
+@router.get("/", response_class=HTMLResponse)
+def home():
+    with psycopg.connect(build_url()) as conn:
+        links = conn.execute("""
+            SELECT code, url, EXTRACT(EPOCH FROM expires_at - now())::int
+            FROM links
+            WHERE expires_at IS NULL OR expires_at > now()
+        """).fetchall()
+    rows = "".join(
+        f'<tr><td><a href="/{code}">{code}</a></td><td>{escape(url)}</td>'
+        f'<td>{"jamais" if reste is None else f"<span data-reste={reste}>{reste} s</span>"}</td></tr>'
+        for code, url, reste in links
+    )
+    return f"""<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shortener</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@picocss/pico@2/css/pico.classless.min.css">
+</head>
+<body>
+  <main>
+    <h1>urlshortener</h1>
+    <p>Les shortcuts expirent au bout de 60s volontairement pour éviter les spams sur mon nom de domaine</p>
+    <form method="post" action="/new">
+      <fieldset role="group">
+        <input name="url" type="url" placeholder="https://..." required>
+        <button>Raccourcir</button>
+      </fieldset>
+    </form>
+    <table>
+      <thead><tr><th>Code</th><th>URL</th><th>Expiration</th></tr></thead>
+      <tbody>{rows}</tbody>
+    </table>
+  </main>
+  {COMPTEUR}
+</body>
+</html>"""
+
+@router.post("/new")
+def new_link(url: HttpUrl = Form()):
+    """Wrapper pour accepter les form html"""
+    create_link(CreateLinkRequest(url=url))
+    return RedirectResponse("/", status_code=303)
+
 
 @router.post("/links", status_code=201)
 def create_link(link: CreateLinkRequest):
@@ -25,23 +80,28 @@ def create_link(link: CreateLinkRequest):
         dburl = build_url()
         try:
             with psycopg.connect(dburl) as conn:
-                row = conn.execute("INSERT INTO links (code, url) VALUES (%s, %s)", (code, url))
-            print(row)
+                conn.execute(
+                    "INSERT INTO links (code, url, expires_at) VALUES (%s, %s, now() + interval '60 seconds')",
+                    (code, url),
+                )
             inserted = True
-        except psycopg.errors.UniqueViolation as e:
+        except psycopg.errors.UniqueViolation:
             pass
-        except Exception as e:
+        except Exception:
             return {"status": 503, "message": "Vague database error lol"}
     return {"status": 200, "message": f"Shortened link created with code `{code}`", "code": code}
 
+@router.get("/health")
+def health():
+    return {"status": "ok"}
+
 @router.get("/{code}")
 def get_link(code: str):
-    dburl = build_url()
-    try:
-        with psycopg.connect(dburl) as conn:
-            row = conn.execute("SELECT url FROM links WHERE code = %s", (code, )).fetchone()
-        if row is None:
-            raise HTTPException(404, detail="Lien introuvable")
-        return RedirectResponse(row[0])
-    except Exception as e:
-        raise e
+    with psycopg.connect(build_url()) as conn:
+        row = conn.execute(
+            "SELECT url FROM links WHERE code = %s AND (expires_at IS NULL OR expires_at > now())",
+            (code,),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(404, detail="Lien introuvable")
+    return RedirectResponse(row[0])

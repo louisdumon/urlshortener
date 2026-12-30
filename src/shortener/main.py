@@ -11,7 +11,8 @@ async def lifespan(app: FastAPI):
         connection.execute("""
             CREATE TABLE IF NOT EXISTS links (
                 code TEXT PRIMARY KEY,
-                url  TEXT NOT NULL
+                url  TEXT NOT NULL,
+                expires_at TIMESTAMPTZ
             )
         """)
     yield
