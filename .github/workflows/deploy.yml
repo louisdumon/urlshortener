@@ -69,7 +69,7 @@ jobs:
     - name: Upload the SHA in urlshortener-infra
       run: |
         cd infra
-        sed -i "s|$IMAGE:.*|$IMAGE:$GITHUB_SHA|" docker-compose.yml
+        sed -i "s|$IMAGE:.*|$IMAGE:$GITHUB_SHA|" compose.yml
         git config user.name "github-actions[bot]"
         git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
         git add .
