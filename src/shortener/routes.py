@@ -1,15 +1,17 @@
-from pydantic import BaseModel, HttpUrl
-from fastapi import APIRouter, HTTPException, Form
-from fastapi.responses import RedirectResponse, HTMLResponse
-from psycopg import Error
-from html import escape
-import psycopg
 import secrets
-import os
+from html import escape
+
+import psycopg
+from fastapi import APIRouter, Form, HTTPException
+from fastapi.responses import HTMLResponse, RedirectResponse
+from pydantic import BaseModel, HttpUrl
+
 from .utils import build_url
+
 
 class CreateLinkRequest(BaseModel):
     url: HttpUrl
+
 
 router = APIRouter()
 
@@ -24,6 +26,7 @@ setInterval(() => {
 }, 1000);
 </script>"""
 
+
 @router.get("/", response_class=HTMLResponse)
 def home():
     with psycopg.connect(build_url()) as conn:
@@ -34,7 +37,7 @@ def home():
         """).fetchall()
     rows = "".join(
         f'<tr><td><a href="/{code}">{code}</a></td><td>{escape(url)}</td>'
-        f'<td>{"jamais" if reste is None else f"<span data-reste={reste}>{reste} s</span>"}</td></tr>'
+        f"<td>{'jamais' if reste is None else f'<span data-reste={reste}>{reste} s</span>'}</td></tr>"
         for code, url, reste in links
     )
     return f"""<!doctype html>
@@ -64,6 +67,7 @@ def home():
 </body>
 </html>"""
 
+
 @router.post("/new")
 def new_link(url: HttpUrl = Form()):
     """Wrapper pour accepter les form html"""
@@ -89,11 +93,17 @@ def create_link(link: CreateLinkRequest):
             pass
         except Exception:
             return {"status": 503, "message": "Vague database error lol"}
-    return {"status": 200, "message": f"Shortened link created with code `{code}`", "code": code}
+    return {
+        "status": 200,
+        "message": f"Shortened link created with code `{code}`",
+        "code": code,
+    }
+
 
 @router.get("/health")
 def health():
     return {"status": "ok"}
+
 
 @router.get("/{code}")
 def get_link(code: str):
