@@ -1,5 +1,6 @@
 import secrets
 from html import escape
+from typing import Annotated
 
 import psycopg
 from fastapi import APIRouter, Form, HTTPException
@@ -69,8 +70,7 @@ def home():
 
 
 @router.post("/new")
-def new_link(url: HttpUrl):
-    url = Form()
+def new_link(url: Annotated[HttpUrl, Form()]):
     """Wrapper pour accepter les form html"""
     create_link(CreateLinkRequest(url=url))
     return RedirectResponse("/", status_code=303)
