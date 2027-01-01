@@ -1,14 +1,17 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+
 import psycopg
-import os
+from fastapi import FastAPI
+from prometheus_fastapi_instrumentator import Instrumentator
+
 from .utils import build_url
 
+
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(_app: FastAPI):
     url = build_url()
     with psycopg.connect(url) as connection:
-        connection.execute("""
+        _ = connection.execute("""
             CREATE TABLE IF NOT EXISTS links (
                 code TEXT PRIMARY KEY,
                 url  TEXT NOT NULL,
@@ -17,8 +20,11 @@ async def lifespan(app: FastAPI):
         """)
     yield
 
+
 api = FastAPI(lifespan=lifespan)
 
-from shortener.routes import router
-api.include_router(router)
+_ = Instrumentator().instrument(api).expose(api)
 
+from shortener.routes import router
+
+api.include_router(router)
