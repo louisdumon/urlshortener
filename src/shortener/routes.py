@@ -69,7 +69,8 @@ def home():
 
 
 @router.post("/new")
-def new_link(url: HttpUrl = Form()):
+def new_link(url: HttpUrl):
+    url = Form()
     """Wrapper pour accepter les form html"""
     create_link(CreateLinkRequest(url=url))
     return RedirectResponse("/", status_code=303)
@@ -77,8 +78,7 @@ def new_link(url: HttpUrl = Form()):
 
 @router.post("/links", status_code=201)
 def create_link(link: CreateLinkRequest):
-    inserted = False
-    while not inserted:
+    while True:
         code = secrets.token_urlsafe(3)
         url = str(link.url)
         dburl = build_url()
@@ -88,21 +88,28 @@ def create_link(link: CreateLinkRequest):
                     "INSERT INTO links (code, url, expires_at) VALUES (%s, %s, now() + interval '60 seconds')",
                     (code, url),
                 )
-            inserted = True
+            return {
+                "status": 200,
+                "message": f"Shortened link created with code `{code}`",
+                "code": code,
+            }
         except psycopg.errors.UniqueViolation:
             pass
         except Exception:
-            return {"status": 503, "message": "Vague database error lol"}
-    return {
-        "status": 200,
-        "message": f"Shortened link created with code `{code}`",
-        "code": code,
-    }
+            raise HTTPException(503, detail="Base de données injoignable")
 
 
 @router.get("/health")
 def health():
-    return {"status": "ok"}
+    dburl = build_url()
+    try:
+        with psycopg.connect(dburl) as conn:
+            conn.execute(
+                "SELECT 1",
+            )
+            return {"status": 200}
+    except Exception:
+        raise HTTPException(503, detail="Base de données injoignable")
 
 
 @router.get("/{code}")

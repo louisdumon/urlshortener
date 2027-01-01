@@ -7,21 +7,17 @@ services:
         condition: service_healthy
         restart: true
     env_file: .env
-    secrets:
-      - postgres_password
-    ports:
-      - 8000:8000
+    secrets: [postgres_password]
+    ports: [8000:8000]
     environment:
       DB_HOST: db
       DB_PASSWORD_FILE: /run/secrets/postgres_password
-    networks:
-      - backend
+    networks: [backend]
 
   db:
     image: docker.io/library/postgres:19
     env_file: .env
-    secrets:
-      - postgres_password
+    secrets: [postgres_password]
     environment:
       POSTGRES_USER: ${DB_USER}
       POSTGRES_DB: ${DB_NAME}
@@ -34,20 +30,21 @@ services:
     image: docker.io/prom/prometheus:latest
     command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.path=/prometheus", "--log.level=error"]
       
-    ports:
-      - 9090:9090
-    networks:
-      - backend
+    ports: [9090:9090]
+    networks: [backend]
     volumes:
       - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro,z
       - prometheus_data:/prometheus
 
+  blackbox:
+    image: docker.io/prom/blackbox-exporter:latest
+    networks: [backend]
+    ports: [9115:9115]
+
   grafana:
     image: docker.io/grafana/grafana:latest
-    ports:
-      - 3000:3000
-    networks:
-      - backend
+    ports: [3000:3000]
+    networks: [backend]
     volumes:
       - ./monitoring/provisioning/:/etc/grafana/provisioning
 
